@@ -267,6 +267,107 @@ func PreservePeerDistribution(dst, src *PeerDistributionConfig) {
 	}
 }
 
+// peerDistributionEqual compares two PeerDistributionConfig for equality.
+func peerDistributionEqual(a, b PeerDistributionConfig) bool {
+	if a.Enabled != b.Enabled {
+		return false
+	}
+	if a.ReachoutSats != b.ReachoutSats {
+		return false
+	}
+	if a.Timeout != b.Timeout {
+		return false
+	}
+	if a.Concurrency != b.Concurrency {
+		return false
+	}
+	if !intPtrEqual(a.Retries, b.Retries) {
+		return false
+	}
+	if !stringSliceEqual(a.LocalGroups, b.LocalGroups) {
+		return false
+	}
+	if !peerDescriptorSliceEqual(a.StaticPeers, b.StaticPeers) {
+		return false
+	}
+	if !peerDescriptorSliceEqual(a.GCPeers, b.GCPeers) {
+		return false
+	}
+	return true
+}
+
+func intPtrEqual(a, b *int) bool {
+	if a == nil && b == nil {
+		return true
+	}
+	if a == nil || b == nil {
+		return false
+	}
+	return *a == *b
+}
+
+func stringSliceEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func peerDescriptorSliceEqual(a, b []PeerDescriptor) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !peerDescriptorEqual(a[i], b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func peerDescriptorEqual(a, b PeerDescriptor) bool {
+	if a.ID != b.ID {
+		return false
+	}
+	if string(a.URL) != string(b.URL) {
+		return false
+	}
+	if a.Username != b.Username {
+		return false
+	}
+	if a.Password != b.Password {
+		return false
+	}
+	if !stringSliceEqual(a.Groups, b.Groups) {
+		return false
+	}
+	if !tlsConfigEqual(a.TLS, b.TLS) {
+		return false
+	}
+	return true
+}
+
+func tlsConfigEqual(a, b TLSConfig) bool {
+	if a.CertFile != b.CertFile {
+		return false
+	}
+	if a.KeyFile != b.KeyFile {
+		return false
+	}
+	if a.CAFile != b.CAFile {
+		return false
+	}
+	if a.SkipVerify != b.SkipVerify {
+		return false
+	}
+	return true
+}
+
 type AppConfig struct {
 	GroundControlURL          URL                    `json:"ground_control_url,omitempty"`
 	LogLevel                  string                 `json:"log_level,omitempty"`

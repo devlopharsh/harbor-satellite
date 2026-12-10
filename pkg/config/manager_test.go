@@ -50,6 +50,125 @@ func TestConfigManager_detectChangesAudit(t *testing.T) {
 	})
 }
 
+func TestConfigManager_detectChangesPeerDistribution(t *testing.T) {
+	cm := &ConfigManager{}
+
+	peer := PeerDescriptor{
+		ID:     "satellite-a",
+		URL:    URL("https://satellite-a.example:5000"),
+		Groups: []string{"edge-site-a"},
+	}
+
+	base := func() *Config {
+		return &Config{
+			AppConfig: AppConfig{
+				PeerDistribution: PeerDistributionConfig{
+					Enabled:      true,
+					LocalGroups:  []string{"edge-site-a"},
+					StaticPeers:  []PeerDescriptor{peer},
+					ReachoutSats: "group",
+					Timeout:      "30s",
+					Retries:      intPtr(1),
+					Concurrency:  2,
+				},
+			},
+		}
+	}
+
+	t.Run("identical peer distribution config yields no change", func(t *testing.T) {
+		require.Empty(t, cm.detectChanges(base(), base()))
+	})
+
+	t.Run("toggling enabled is detected as a peer distribution change", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.Enabled = false
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing reachout_sats is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.ReachoutSats = "global"
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing timeout is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.Timeout = "60s"
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing concurrency is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.Concurrency = 4
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing retries is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.Retries = intPtr(2)
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing local_groups is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.LocalGroups = []string{"edge-site-a", "edge-site-b"}
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("adding static peer is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.StaticPeers = append(next.AppConfig.PeerDistribution.StaticPeers, PeerDescriptor{
+			ID:     "satellite-b",
+			URL:    URL("https://satellite-b.example:5000"),
+			Groups: []string{"edge-site-b"},
+		})
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing static peer content is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.StaticPeers[0].Groups = []string{"different-group"}
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("changing gc_peers is detected", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.GCPeers = []PeerDescriptor{{
+			ID:     "gc-peer",
+			URL:    URL("https://gc.example:5000"),
+			Groups: []string{"edge-site-a"},
+		}}
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+
+	t.Run("multiple changes detected as single peer distribution change", func(t *testing.T) {
+		next := base()
+		next.AppConfig.PeerDistribution.Enabled = false
+		next.AppConfig.PeerDistribution.ReachoutSats = "global"
+		changes := cm.detectChanges(base(), next)
+		require.Len(t, changes, 1)
+		require.Equal(t, PeerDistributionChanged, changes[0].Type)
+	})
+}
+
 func writeTempConfig(t *testing.T, data any) string {
 	tempDir := t.TempDir()
 	path := filepath.Join(tempDir, "config.json")

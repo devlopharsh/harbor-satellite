@@ -41,6 +41,7 @@ func NewHotReloadManager(
 func (hrm *HotReloadManager) registerCallbacks() {
 	hrm.registerChangeCallback(config.IntervalsChanged, hrm.handleIntervalsChange)
 	hrm.registerChangeCallback(config.LogLevelChanged, hrm.handleLogLevelChange)
+	hrm.registerChangeCallback(config.PeerDistributionChanged, hrm.handlePeerDistributionChange)
 }
 
 func (hrm *HotReloadManager) notifyChangeCallbacks(change config.ConfigChange) []error {
@@ -114,6 +115,84 @@ func (hrm *HotReloadManager) handleLogLevelChange(change config.ConfigChange) er
 	hrm.log.Info().Str("new_level", level.String()).Msg("Log level updated successfully")
 
 	return nil
+}
+
+func (hrm *HotReloadManager) handlePeerDistributionChange(change config.ConfigChange) error {
+	hrm.log.Info().
+		Str("type", string(change.Type)).
+		Interface("old_value", change.OldValue).
+		Interface("new_value", change.NewValue).
+		Msg("Handling peer distribution change")
+
+	oldCfg, oldOK := change.OldValue.(config.PeerDistributionConfig)
+	newCfg, newOK := change.NewValue.(config.PeerDistributionConfig)
+
+	if !oldOK || !newOK {
+		hrm.log.Warn().Msg("Peer distribution change values have unexpected type")
+		return nil
+	}
+
+	// Log the key changes
+	if oldCfg.Enabled != newCfg.Enabled {
+		hrm.log.Info().
+			Bool("old_enabled", oldCfg.Enabled).
+			Bool("new_enabled", newCfg.Enabled).
+			Msg("Peer distribution enabled state changed")
+	}
+	if oldCfg.ReachoutSats != newCfg.ReachoutSats {
+		hrm.log.Info().
+			Str("old_reachout_sats", oldCfg.ReachoutSats).
+			Str("new_reachout_sats", newCfg.ReachoutSats).
+			Msg("Peer distribution reachout_sats changed")
+	}
+	if oldCfg.Timeout != newCfg.Timeout {
+		hrm.log.Info().
+			Str("old_timeout", oldCfg.Timeout).
+			Str("new_timeout", newCfg.Timeout).
+			Msg("Peer distribution timeout changed")
+	}
+	if oldCfg.Concurrency != newCfg.Concurrency {
+		hrm.log.Info().
+			Int("old_concurrency", oldCfg.Concurrency).
+			Int("new_concurrency", newCfg.Concurrency).
+			Msg("Peer distribution concurrency changed")
+	}
+	if len(oldCfg.LocalGroups) != len(newCfg.LocalGroups) || !stringSliceEqual(oldCfg.LocalGroups, newCfg.LocalGroups) {
+		hrm.log.Info().
+			Strs("old_local_groups", oldCfg.LocalGroups).
+			Strs("new_local_groups", newCfg.LocalGroups).
+			Msg("Peer distribution local_groups changed")
+	}
+	if len(oldCfg.StaticPeers) != len(newCfg.StaticPeers) {
+		hrm.log.Info().
+			Int("old_static_peers_count", len(oldCfg.StaticPeers)).
+			Int("new_static_peers_count", len(newCfg.StaticPeers)).
+			Msg("Peer distribution static_peers count changed")
+	}
+	if len(oldCfg.GCPeers) != len(newCfg.GCPeers) {
+		hrm.log.Info().
+			Int("old_gc_peers_count", len(oldCfg.GCPeers)).
+			Int("new_gc_peers_count", len(newCfg.GCPeers)).
+			Msg("Peer distribution gc_peers count changed")
+	}
+
+	// The peer distribution config is read dynamically on each replication tick
+	// via cm.GetPeerDistributionConfig(), so no further action is needed here.
+	// The next state replication cycle will automatically pick up the new configuration.
+
+	return nil
+}
+
+func stringSliceEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (hrm *HotReloadManager) SetStateReplicationScheduler(stateReplicationScheduler *scheduler.Scheduler) {

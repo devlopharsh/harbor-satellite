@@ -18,9 +18,10 @@ import (
 type ConfigChangeType string
 
 const (
-	LogLevelChanged    ConfigChangeType = "log_level"
-	IntervalsChanged   ConfigChangeType = "intervals"
-	AuditConfigChanged ConfigChangeType = "audit"
+	LogLevelChanged          ConfigChangeType = "log_level"
+	IntervalsChanged         ConfigChangeType = "intervals"
+	AuditConfigChanged       ConfigChangeType = "audit"
+	PeerDistributionChanged  ConfigChangeType = "peer_distribution"
 )
 
 type ConfigChange struct {
@@ -136,6 +137,14 @@ func (cm *ConfigManager) detectChanges(oldConfig *Config, newConfig *Config) []C
 			Type:     AuditConfigChanged,
 			OldValue: oldConfig.AppConfig.Audit,
 			NewValue: newConfig.AppConfig.Audit,
+		})
+	}
+
+	if !peerDistributionEqual(oldConfig.AppConfig.PeerDistribution, newConfig.AppConfig.PeerDistribution) {
+		changes = append(changes, ConfigChange{
+			Type:     PeerDistributionChanged,
+			OldValue: oldConfig.AppConfig.PeerDistribution,
+			NewValue: newConfig.AppConfig.PeerDistribution,
 		})
 	}
 
